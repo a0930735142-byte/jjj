@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎄 聖誕麻將對對碰 - 挑戰40關 🎄</title>
+    <!-- 引入 Tone.js 用於生成音效 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f301e; /* 聖誕深綠 */
+            --card-bg: #fff;
+            --highlight: #d42426; /* 聖誕紅 */
+            --gold: #f8b229;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow-x: hidden;
+            padding-bottom: 30px;
+        }
+
+        /* 雪花背景動畫 (簡化版) */
+        .snow {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+            background: radial-gradient(circle, rgba(255,255,255,0.8) 1px, transparent 1px) 0 0 / 25px 25px,
+                        radial-gradient(circle, rgba(255,255,255,0.6) 1px, transparent 1px) 10px 10px / 25px 25px;
+            animation: snow 10s linear infinite;
+        }
+
+        @keyframes snow {
+            from { background-position: 0 0, 10px 10px; }
+            to { background-position: 50px 100vh, 60px 110vh; }
+        }
+
+        header {
+            text-align: center;
+            padding: 20px;
+            background: rgba(0,0,0,0.3);
+            width: 100%;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+        }
+
+        h1 { margin: 0; font-size: clamp(1.5rem, 5vw, 2.5rem); text-shadow: 2px 2px var(--highlight); }
+        .stats { 
+            margin-top: 10px; 
+            font-size: clamp(1rem, 3vw, 1.2rem); 
+            display: flex;
+            justify-content: center;
+            gap: 20px; /* 增加統計數據間距 */
+        }
+        .level-badge { background: var(--highlight); padding: 5px 15px; border-radius: 20px; font-weight: bold; }
+
+        #game-board {
+            display: grid;
+            grid-gap: clamp(5px, 1vw, 10px);
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: content-box;
+            max-width: 90vw; /* 限制最大寬度 */
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: clamp(1.5rem, 5vw, 2.5rem); /* 字體大小響應式 */
+            user-select: none;
+            box-shadow: 0 4px 0 #ccc;
+            transition: transform 0.1s, background 0.2s, opacity 0.5s;
+            aspect-ratio: 1; /* 保持正方形 */
+        }
+
+        .card:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #ccc;
+        }
+
+        .card.selected {
+            background: var(--gold);
+            border: 3px solid var(--highlight);
+            transform: scale(1.05);
+        }
+
+        .card.matched {
+            opacity: 0 !important; /* 消除後淡出 */
+            pointer-events: none;
+        }
+
+        /* 響應式網格類別 */
+        .grid-4x4 { grid-template-columns: repeat(4, 1fr); max-width: 320px; }
+        .grid-6x6 { grid-template-columns: repeat(6, 1fr); max-width: 480px; }
+        .grid-8x8 { grid-template-columns: repeat(8, 1fr); max-width: 640px; }
+
+        /* 勝利彈窗 */
+        #modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            color: black;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            border: 5px solid var(--gold);
+            z-index: 100;
+            max-width: 90%;
+            min-width: 300px;
+            flex-direction: column; /* 讓內容垂直排列 */
+        }
+        
+        #modal h2 { color: var(--highlight); }
+        
+        button {
+            background: var(--highlight);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1.2rem;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+            box-shadow: 0 3px 0 #9f1c1e;
+        }
+        
+        button:active { 
+            transform: translateY(2px); 
+            box-shadow: 0 1px 0 #9f1c1e;
+        }
+
+        .reward-link {
+            display: block;
+            margin-top: 15px;
+            color: #0066cc;
+            text-decoration: underline;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 聖誕雪花背景 -->
+    <div class="snow"></div>
+
+    <header>
+        <h1>🎅 聖誕麻將對對碰 🀄</h1>
+        <div class="stats">
+            關卡：<span id="level-display" class="level-badge">1 / 40</span> 
+            | 步數：<span id="moves-count">0</span>
+            | 分數：<span id="score-display">0</span>
+        </div>
+    </header>
+
+    <main id="game-board" class="grid-4x4">
+        <!-- 卡片會由 JavaScript 生成 -->
+    </main>
+
+    <!-- 訊息彈窗 -->
+    <div id="modal">
+        <h2 id="modal-title">關卡完成！</h2>
+        <p id="modal-msg">準備好進入下一關了嗎？</p>
+        <p id="level-score-summary"></p>
+        <div id="reward-area"></div>
+        <button id="next-btn" onclick="nextLevel()">下一關</button>
+    </div>
+
+    <script>
+        // --- 遊戲設定與狀態 ---
+        const totalLevels = 40;
+        let currentLevel = 1;
+        
+        // 遊戲狀態追蹤
+        let score = 0;
+        let moves = 0; // 紀錄點擊次數 (每次點擊算一步)
+
+        // DOM 元素
+        const board = document.getElementById('game-board');
+        const levelDisplay = document.getElementById('level-display');
+        const movesCountDisplay = document.getElementById('moves-count');
+        const scoreDisplay = document.getElementById('score-display');
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMsg = document.getElementById('modal-msg');
+        const nextBtn = document.getElementById('next-btn');
+        const rewardArea = document.getElementById('reward-area');
+        const levelScoreSummary = document.getElementById('level-score-summary');
+
+        // 聖誕 + 麻將風格圖示 (使用 Emoji 確保跨平台相容性)
+        const icons = [
+            '🎄', '🎅', '🎁', '❄️', '⛄', '🦌', '🔔', '🕯️', 
+            '🀅', '🀆', '🀇', '🀈', '🀉', '🀊', '🀋', '🀌', // 萬字牌 (1-9萬)
+            '🀍', '🀎', '🀏', '🀐', // 筒子/索子 (部分)
+            '🀁', '🀂', '🀄', // 箭牌 (中、發、白)
+            '🍪', '🎀', '🌟', '🧦' // 額外聖誕裝飾
+        ];
+
+        let firstCard = null;
+        let secondCard = null;
+        let lockBoard = false;
+        let totalPairs = 0;
+        let matchedPairs = 0;
+
+
+        // --- 音效設定 (使用 Tone.js) ---
+        // 簡約合成器
+        const synth = new Tone.Synth().toDestination();
+        // 配對成功聲音 (聖誕鈴聲效果)
+        const chime = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sine" },
+            envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 }
+        }).toDestination();
+        // 錯誤聲音 (低沉的嘟聲)
+        const errorSynth = new Tone.MonoSynth({
+            oscillator: { type: "square" },
+            envelope: { attack: 0.05, decay: 0.1, sustain: 0.0, release: 0.1 },
+            filterEnvelope: { attack: 0.05, decay: 0.1, sustain: 0.1, release: 0.5, baseFrequency: 200, octaves: 4 }
+        }).toDestination();
+        
+        // 播放翻牌音
+        function flipSound() {
+            synth.triggerAttackRelease("C5", "8n");
+        }
+
+        // 播放配對成功音
+        function matchSound() {
+            chime.triggerAttackRelease(["E5", "G5", "C6"], "4n");
+        }
+
+        // 播放配對失敗音
+        function missSound() {
+            errorSynth.triggerAttackRelease("C3", "8n");
+        }
+
+        // 播放過關音
+        function levelUpSound() {
+            chime.triggerAttackRelease(["C5", "E5", "G5", "C6"], "2n");
+        }
+
+
+        // --- 初始化遊戲與關卡設定 ---
+        function initGame() {
+            // 首次點擊屏幕/按鈕前，音頻上下文 (AudioContext) 可能處於暫停狀態。
+            // 嘗試恢復，確保音效能播放。
+            if (Tone.context.state !== 'running') {
+                Tone.context.resume();
+            }
+
+            board.innerHTML = '';
+            modal.style.display = 'none';
+            rewardArea.innerHTML = '';
+            levelDisplay.textContent = `${currentLevel} / ${totalLevels}`;
+            movesCountDisplay.textContent = moves;
+            scoreDisplay.textContent = score;
+
+            let gridSize; // 網格尺寸 (NxN)
+            let numPairs; // 需要的配對數量
+
+            // 難度設定 (隨關卡增加卡片數量)
+            if (currentLevel <= 10) {
+                gridSize = 4; // 4x4 = 16張 (8對)
+            } else if (currentLevel <= 25) {
+                gridSize = 6; // 6x6 = 36張 (18對)
+            } else {
+                gridSize = 8; // 8x8 = 64張 (32對)
+            }
+
+            // 應用網格樣式
+            board.className = `grid-${gridSize}x${gridSize}`;
+
+            numPairs = (gridSize * gridSize) / 2;
+            totalPairs = numPairs;
+            matchedPairs = 0;
+
+            // 準備卡片圖案
+            let gameIcons = [];
+            let selectedIcons = icons.sort(() => 0.5 - Math.random()).slice(0, numPairs); 
+            
+            gameIcons = [...selectedIcons, ...selectedIcons]; // 兩兩成對
+            shuffle(gameIcons); // 洗牌
+
+            // 生成 HTML 卡片
+            gameIcons.forEach((icon, index) => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.icon = icon;
+                card.dataset.index = index;
+                card.textContent = '❓'; // 初始牌面
+                
+                card.addEventListener('click', flipCard);
+                board.appendChild(card);
+            });
+        }
+
+        // --- 洗牌演算法 (Fisher-Yates) ---
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // --- 翻牌邏輯 ---
+        function flipCard() {
+            if (lockBoard) return; 
+            if (this === firstCard) return; 
+            if (this.classList.contains('matched')) return; 
+
+            flipSound(); // 播放翻牌音效
+            
+            this.classList.add('selected');
+            this.textContent = this.dataset.icon; 
+
+            if (!firstCard) {
+                firstCard = this;
+                return;
+            }
+
+            // 第二張牌被點擊，計數 +1
+            moves++;
+            movesCountDisplay.textContent = moves;
+
+            secondCard = this;
+            checkForMatch();
+        }
+
+        // --- 檢查配對 ---
+        function checkForMatch() {
+            const isMatch = firstCard.dataset.icon === secondCard.dataset.icon;
+
+            if (isMatch) {
+                disableCards(); // 配對成功
+            } else {
+                unflipCards(); // 配對失敗
+            }
+        }
+
+        function disableCards() {
+            lockBoard = true; 
+            setTimeout(() => {
+                // 配對成功，加分
+                score += 100;
+                scoreDisplay.textContent = score;
+                matchSound(); // 播放成功音效
+
+                firstCard.classList.remove('selected');
+                secondCard.classList.remove('selected');
+                firstCard.classList.add('matched');
+                secondCard.classList.add('matched');
+
+                resetBoard();
+                matchedPairs++;
+
+                if (matchedPairs === totalPairs) {
+                    levelComplete(); // 關卡完成
+                }
+            }, 500);
+        }
+
+        function unflipCards() {
+            lockBoard = true;
+            setTimeout(() => {
+                // 配對失敗，輕微扣分作為懲罰
+                score = Math.max(0, score - 10);
+                scoreDisplay.textContent = score;
+                missSound(); // 播放失敗音效
+
+                firstCard.classList.remove('selected');
+                secondCard.classList.remove('selected');
+                firstCard.textContent = '❓'; 
+                secondCard.textContent = '❓';
+                resetBoard();
+            }, 1000); // 延遲 1 秒後蓋回
+        }
+
+        function resetBoard() {
+            [firstCard, secondCard] = [null, null];
+            lockBoard = false;
+        }
+
+        // --- 關卡完成 ---
+        function levelComplete() {
+            levelUpSound(); // 播放過關音效
+            modal.style.display = 'flex';
+            
+            const levelMoves = moves;
+            const levelScore = score;
+            
+            // 顯示該關卡摘要
+            levelScoreSummary.innerHTML = `本關總步數: <span style="color:var(--highlight);">${levelMoves}</span> | 累計分數: <span style="color:var(--gold);">${levelScore}</span>`;
+
+            if (currentLevel === totalLevels) {
+                // --- 第40關通關 ---
+                modalTitle.textContent = "🏆 恭喜通關！聖誕大獎！ 🏆";
+                modalMsg.textContent = `您已完成所有 40 關！最終總分數為 ${levelScore}！`;
+                nextBtn.textContent = "重新開始";
+                nextBtn.onclick = () => { location.reload(); }; 
+                
+                // 模擬回饋 GitHub 連結
+                rewardArea.innerHTML = `
+                    <p style="color:var(--highlight); font-weight:bold;">您的通關回饋連結：</p>
+                    <a href="https://github.com/YourUsername/YourRewardRepo" target="_blank" class="reward-link">
+                        🎁 點擊連結領取回饋 🎁
+                    </a>
+                    <p style="font-size:0.8rem; color:#666;">(請將連結替換為您的實際 GitHub 頁面)</p>
+                `;
+            } else {
+                // --- 普通過關 ---
+                modalTitle.textContent = `第 ${currentLevel} 關完成！`;
+                modalMsg.textContent = "難度即將提升，挑戰下一關！";
+                rewardArea.innerHTML = "";
+                nextBtn.textContent = "下一關";
+                nextBtn.onclick = nextLevel;
+            }
+        }
+
+        function nextLevel() {
+            // 重置步數，但不重置分數 (分數是累計的)
+            // 為了讓步數計數更具挑戰性，我們在每關開始時，將 moves 設為 0
+            moves = 0; 
+            currentLevel++;
+            initGame();
+        }
+
+        // --- 啟動遊戲 ---
+        window.onload = function() {
+            initGame();
+        };
+
+    </script>
+</body>
+</html>
